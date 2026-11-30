@@ -15,14 +15,14 @@ repos:
       - id: no-commit-to-branch
 
   - repo: https://github.com/commitizen-tools/commitizen
-    rev: v4.20.0
+    rev: v4.20.1
     hooks:
       - id: commitizen
       - id: commitizen-branch
         stages: [pre-push]
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.2
+    rev: v0.17.6
     hooks:
       - id: ruff-check
         args: [--fix]
