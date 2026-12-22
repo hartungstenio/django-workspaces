@@ -355,7 +355,7 @@ Enable `WORKSPACE_CHECK_OBJECT_PERMISSIONS` to require users to have the `view_<
 WORKSPACE_CHECK_OBJECT_PERMISSIONS = True
 ```
 
-With this enabled, `enter_workspace` (and its async variant) raises `PermissionDenied` if the user does not have the `view_workspace` permission on the target workspace. The permission codename follows Django's convention: `{app_label}.view_{model_name}`.
+With this enabled, header- or session-based workspace resolution and `enter_workspace` (and their async variants) check the `view_workspace` permission on the target workspace. The permission codename follows Django's convention: `{app_label}.view_{model_name}`. If a session contains a workspace the user can no longer access, resolution removes that session workspace and continues through the normal requested-workspace fallback. It behaves like leaving that workspace and sends `workspace_exited` (or `workspace_exited.asend` asynchronously).
 
 This works with any Django-compatible permission backend, including [django-guardian](https://django-guardian.readthedocs.io/) for row-level permissions:
 
@@ -378,7 +378,7 @@ For API scenarios where the client specifies the workspace per request, configur
 WORKSPACE_ID_HEADER = "x-workspace-id"
 ```
 
-When set, `get_workspace` (and `request.workspace`) will look for this header first and resolve the workspace by its primary key. Session-based resolution is used as a fallback.
+When set, `get_workspace` (and `request.workspace`) will look for this header first and resolve the workspace by its primary key. If `WORKSPACE_CHECK_OBJECT_PERMISSIONS` is enabled, the resolved workspace is also checked against the user's view permission. Session-based resolution is used as a fallback and is also permission-checked when enabled; an unauthorized session workspace is removed before requested-workspace fallback resolution, behaving like a leave and dispatching `workspace_exited`.
 
 ```http
 GET /api/data/ HTTP/1.1

@@ -122,16 +122,24 @@ def resolve_workspace(user: "AbstractUser | AnonymousUser", session: SessionBase
     try:
         workspace_id = Workspace._meta.pk.to_python(session[SESSION_KEY])
     except KeyError:
-        responses = workspace_requested.send(Workspace, user=user)
-        try:
-            workspace = next(cast("_Workspace", value) for response in responses if (value := response[1]))
-        except StopIteration as exc:
-            msg = "Could not find a workspace"
-            raise Http404(msg) from exc
-        else:
-            enter_workspace(user, workspace, session)
+        pass
     else:
         workspace = get_object_or_404(Workspace, pk=workspace_id)
+        try:
+            _check_object_permission(user, workspace)
+        except PermissionDenied:
+            leave_workspace(user, session)
+        else:
+            return workspace
+
+    responses = workspace_requested.send(Workspace, user=user)
+    try:
+        workspace = next(cast("_Workspace", value) for response in responses if (value := response[1]))
+    except StopIteration as exc:
+        msg = "Could not find a workspace"
+        raise Http404(msg) from exc
+    else:
+        enter_workspace(user, workspace, session)
 
     return workspace
 
@@ -156,17 +164,25 @@ async def aresolve_workspace(user: "AbstractUser | AnonymousUser", session: Sess
 
     session_workspace = await session.aget(SESSION_KEY)
     if session_workspace is None:
-        responses = await workspace_requested.asend(Workspace, user=user)
-        try:
-            workspace = next(cast("_Workspace", value) for response in responses if (value := response[1]))
-        except StopIteration as exc:
-            msg = "Could not find a workspace"
-            raise Http404(msg) from exc
-        else:
-            await aenter_workspace(user, workspace, session)
+        pass
     else:
         workspace_id = Workspace._meta.pk.to_python(session_workspace)
         workspace = await aget_object_or_404(Workspace, pk=workspace_id)
+        try:
+            await _acheck_object_permission(user, workspace)
+        except PermissionDenied:
+            await aleave_workspace(user, session)
+        else:
+            return workspace
+
+    responses = await workspace_requested.asend(Workspace, user=user)
+    try:
+        workspace = next(cast("_Workspace", value) for response in responses if (value := response[1]))
+    except StopIteration as exc:
+        msg = "Could not find a workspace"
+        raise Http404(msg) from exc
+    else:
+        await aenter_workspace(user, workspace, session)
 
     return workspace
 
@@ -384,7 +400,9 @@ def leave_workspace(
     """
     user, session = _resolve_user_session(obj, session)
     if SESSION_KEY in session:
-        workspace = resolve_workspace(user, session)
+        Workspace: _WorkspaceModel = get_workspace_model()  # noqa: N806
+        workspace_id = Workspace._meta.pk.to_python(session[SESSION_KEY])
+        workspace = get_object_or_404(Workspace, pk=workspace_id)
         del session[SESSION_KEY]
         workspace_exited.send(workspace.__class__, user=user, workspace=workspace)
 
@@ -437,7 +455,10 @@ async def aleave_workspace(
     """
     user, session = await _aresolve_user_session(obj, session)
     if await session.ahas_key(SESSION_KEY):
-        workspace = await aresolve_workspace(user, session)
+        Workspace: _WorkspaceModel = get_workspace_model()  # noqa: N806
+        session_workspace = await session.aget(SESSION_KEY)
+        workspace_id = Workspace._meta.pk.to_python(session_workspace)
+        workspace = await aget_object_or_404(Workspace, pk=workspace_id)
         await session.apop(SESSION_KEY)
         await workspace_exited.asend(workspace.__class__, user=user, workspace=workspace)
 

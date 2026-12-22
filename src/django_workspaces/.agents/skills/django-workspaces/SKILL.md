@@ -94,8 +94,10 @@ To resolve outside a request, use `resolve_workspace(user, session)` or
 Resolution order:
 
 1. If `WORKSPACE_ID_HEADER` is set and the request has that header, the workspace with
-   that primary key (only in `get_workspace` and `aget_workspace`).
-2. The workspace whose primary key is stored in the session.
+   that primary key (only in `get_workspace` and `aget_workspace`), subject to
+   `WORKSPACE_CHECK_OBJECT_PERMISSIONS` when enabled.
+2. The workspace whose primary key is stored in the session, subject to
+   `WORKSPACE_CHECK_OBJECT_PERMISSIONS` when enabled.
 3. Otherwise, the first non-`None` value returned by the `workspace_requested`
    receivers, which is then entered (permission check, session update and
    `workspace_entered`).
@@ -238,9 +240,13 @@ middlewares; it raises `ImproperlyConfigured` when `scope["session"]` or
 
 ## Pitfalls
 
-- Access is checked only when entering a workspace, and only with
-  `WORKSPACE_CHECK_OBJECT_PERMISSIONS = True`; a workspace already in the session is
-  trusted on later requests. Revoking access does not remove it from existing sessions.
+- With `WORKSPACE_CHECK_OBJECT_PERMISSIONS = True`, access is checked when entering
+  or resolving a workspace by header or session. Revoking access raises
+  `PermissionDenied` for header resolution. For a workspace stored in the session,
+  resolution removes the unauthorized session value and continues through the
+  `workspace_requested` fallback instead of leaving the user trapped. This recovery
+  behaves like leaving the workspace and sends `workspace_exited` (or
+  `workspace_exited.asend` asynchronously).
 - Without a `workspace_requested` receiver, every user without a workspace in the
   session, anonymous users included, gets `Http404` from `request.workspace`. Guard
   views that anonymous users can reach.

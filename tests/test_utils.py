@@ -66,6 +66,38 @@ def test_resolve_workspace_with_session_non_existing(settings: Settings, client:
         resolve_workspace(user, session)
 
 
+def test_resolve_workspace_with_session_permission_denied(settings: Settings, client: Client) -> None:
+    """Test if :func:`resolve_workspace` clears unauthorized session workspace and resolves again."""
+    del settings.WORKSPACE_MODEL
+    settings.WORKSPACE_CHECK_OBJECT_PERMISSIONS = True
+
+    user = User.objects.create(username="testuser", email="test@example.com", password="testpw")
+    workspace: Workspace = Workspace.objects.create(name="test workspace")
+    fallback: Workspace = Workspace.objects.create(name="fallback workspace")
+    session = client.session
+    session[SESSION_KEY] = str(workspace.pk)
+    mock_signal = mock.Mock(return_value=fallback)
+    mock_exited = mock.Mock()
+
+    workspace_requested.connect(mock_signal)
+    workspace_exited.connect(mock_exited)
+    try:
+        with (
+            mock.patch.object(user, "has_perm", return_value=False) as mock_has_perm,
+            mock.patch("django_workspaces.enter_workspace") as mock_enter,
+        ):
+            got = resolve_workspace(user, session)
+    finally:
+        workspace_requested.disconnect(mock_signal)
+        workspace_exited.disconnect(mock_exited)
+
+    assert got == fallback
+    assert SESSION_KEY not in session
+    mock_has_perm.assert_called_once_with("django_workspaces.view_workspace", workspace)
+    mock_enter.assert_called_once_with(user, fallback, session)
+    mock_exited.assert_called_once_with(signal=workspace_exited, sender=Workspace, user=user, workspace=workspace)
+
+
 def test_resolve_workspace_no_signal(settings: Settings, client: Client) -> None:
     """Test if :func:`resolve_workspace` raises exception when there are no signals to respond workspace requests."""
     del settings.WORKSPACE_MODEL
@@ -148,6 +180,38 @@ def test_aresolve_workspace_with_session_non_existing(settings: Settings, async_
 
     with pytest.raises(Http404):
         async_to_sync(aresolve_workspace)(user, session)
+
+
+def test_aresolve_workspace_with_session_permission_denied(settings: Settings, async_client: AsyncClient) -> None:
+    """Test if :func:`aresolve_workspace` clears unauthorized session workspace and resolves again."""
+    del settings.WORKSPACE_MODEL
+    settings.WORKSPACE_CHECK_OBJECT_PERMISSIONS = True
+
+    user = User.objects.create(username="testuser", email="test@example.com", password="testpw")
+    workspace: Workspace = Workspace.objects.create(name="test workspace")
+    fallback: Workspace = Workspace.objects.create(name="fallback workspace")
+    session = async_client.session
+    session[SESSION_KEY] = str(workspace.pk)
+    mock_signal = mock.AsyncMock(return_value=fallback)
+    mock_exited = mock.AsyncMock()
+
+    workspace_requested.connect(mock_signal)
+    workspace_exited.connect(mock_exited)
+    try:
+        with (
+            mock.patch.object(user, "ahas_perm", new=mock.AsyncMock(return_value=False)) as mock_ahas_perm,
+            mock.patch("django_workspaces.aenter_workspace") as mock_aenter,
+        ):
+            got = async_to_sync(aresolve_workspace)(user, session)
+    finally:
+        workspace_requested.disconnect(mock_signal)
+        workspace_exited.disconnect(mock_exited)
+
+    assert got == fallback
+    assert not async_to_sync(session.ahas_key)(SESSION_KEY)
+    mock_ahas_perm.assert_awaited_once_with("django_workspaces.view_workspace", workspace)
+    mock_aenter.assert_awaited_once_with(user, fallback, session)
+    mock_exited.assert_awaited_once_with(signal=workspace_exited, sender=Workspace, user=user, workspace=workspace)
 
 
 def test_aresolve_workspace_no_signal(settings: Settings, async_client: AsyncClient) -> None:

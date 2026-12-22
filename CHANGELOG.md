@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Support for Python 3.15
 - A `django-workspaces` Agent Skill, following the [Library Skills](https://library-skills.io/) project, bundled with the package for integrating and using the library in Django projects.
 
+### Fixed
+
+- Header- and session-based workspace resolution now apply object-level permission checks in `get_workspace`, `aget_workspace`, `resolve_workspace`, and `aresolve_workspace`; unauthorized session workspaces are cleared before requested-workspace fallback resolution and emit `workspace_exited` (or its async equivalent).
+
 ## [0.2.2] - 2026-03-24
 
 ### Fixed
