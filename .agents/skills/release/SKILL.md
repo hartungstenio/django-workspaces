@@ -13,8 +13,8 @@ undone: ask the user for confirmation before step 3.
 
 Conventions:
 
-- Versions follow Semantic Versioning. Tags are the bare version, without a
-  `v` prefix, such as `0.2.2`; releases are named the same, such as `0.2.2`.
+- Versions follow Semantic Versioning. Tags include a `v` prefix, such as
+  `v0.2.2`; releases are named with the bare version, such as `0.2.2`.
 - The package version comes from the tag, through hatch-vcs. There is no
   version to bump in the code.
 - `.github/workflows/release.yml` (`Build & Release`) builds the package and
@@ -38,8 +38,8 @@ Conventions:
      so the existing entries move to the new version and `[Unreleased]` is
      left empty.
    - At the end of the file, change the `[Unreleased]` link to
-     `compare/<version>...HEAD` and add, below it,
-     `[<version>]: https://github.com/hartungstenio/django-workspaces/compare/<previous>...<version>`.
+     `compare/v<version>...HEAD` and add, below it,
+     `[<version>]: https://github.com/hartungstenio/django-workspaces/compare/v<previous>...v<version>`.
 6. If `src/django_workspaces/.agents/skills/django-workspaces-upgrade/SKILL.md`
    exists and has an `Unreleased` section, rename it to the version.
 7. Commit with `🔧 prepare the changelog for <version>`, push the branch,
@@ -64,10 +64,10 @@ Conventions:
 3. Create an annotated tag on the release commit, never on the release branch,
    whose commit is not the one on `main`, nor on the tip of `main`, which may
    have moved on:
-   `git tag -m "<version>" <version> <release commit>`. Tags are signed by
+   `git tag -m "v<version>" v<version> <release commit>`. Tags are signed by
    the git configuration (`tag.gpgSign`), which also requires the message;
    never pass `--no-sign`.
-4. Check the version the build gets: `git checkout --detach <version>`, then
+4. Check the version the build gets: `git checkout --detach v<version>`, then
    `hatch version` must print exactly `<version>`. Go back to the previous
    branch afterwards.
 
@@ -76,18 +76,18 @@ Conventions:
 Ask the user to confirm before this step, naming the version and saying that
 it publishes the package on PyPI.
 
-1. Push the tag: `git push origin <version>`. Check that
-   `git ls-remote --tags origin <version>` (the `^{}` line) points to the
+1. Push the tag: `git push origin v<version>`. Check that
+   `git ls-remote --tags origin v<version>` (the `^{}` line) points to the
    release commit.
 2. Create the release only after the tag is on the remote. Without the tag,
    GitHub creates it on the tip of the default branch:
 
    ```console
-   gh release create <version> --verify-tag --title <version> --generate-notes --latest
+   gh release create v<version> --verify-tag --title <version> --generate-notes --latest
    ```
 
-   For a pre-release version (such as `1.0.0a1`), pass `--prerelease` instead of
-   `--latest`.
+   For a pre-release tag (such as `v1.0.0a1`, with release title `1.0.0a1`),
+   pass `--prerelease` instead of `--latest`.
 3. Watch the `Build & Release` workflow run triggered by the release
    (`gh run list --workflow release.yml --limit 1`, then `gh run watch`), and
    report its result. When it passes, check that
