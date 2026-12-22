@@ -182,7 +182,9 @@ def get_workspace(request: HttpRequest) -> _Workspace:
     if (workspace_header := getattr(settings, "WORKSPACE_ID_HEADER", None)) and (
         workspace_id := request.headers.get(workspace_header, None)
     ):
-        return get_object_or_404(get_workspace_model(), pk=workspace_id)
+        workspace = get_object_or_404(get_workspace_model(), pk=workspace_id)
+        _check_object_permission(cast("AbstractUser | AnonymousUser", request.user), workspace)
+        return workspace
 
     return resolve_workspace(cast("AbstractUser | AnonymousUser", request.user), request.session)
 
@@ -198,7 +200,10 @@ async def aget_workspace(request: HttpRequest) -> _Workspace:
     if (workspace_header := getattr(settings, "WORKSPACE_ID_HEADER", None)) and (
         workspace_id := request.headers.get(workspace_header, None)
     ):
-        return await aget_object_or_404(get_workspace_model(), pk=workspace_id)
+        workspace = await aget_object_or_404(get_workspace_model(), pk=workspace_id)
+        header_user = cast("AbstractUser | AnonymousUser", await request.auser())
+        await _acheck_object_permission(header_user, workspace)
+        return workspace
 
     user: AbstractUser | AnonymousUser = cast("AbstractUser | AnonymousUser", await request.auser())
     return await aresolve_workspace(user, request.session)

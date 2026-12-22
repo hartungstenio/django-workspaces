@@ -6,7 +6,7 @@ from unittest import mock
 import pytest
 from asgiref.sync import async_to_sync
 from django.apps import apps
-from django.contrib.auth.models import User
+from django.contrib.auth.models import AnonymousUser, User
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.test.client import AsyncClient, AsyncRequestFactory, Client, RequestFactory
@@ -231,6 +231,7 @@ def test_get_workspace_with_header(settings: Settings, rf: RequestFactory) -> No
 
     expected: Workspace = Workspace.objects.create(name="test workspace")
     request = rf.get("/", headers={"x-workspace-id": str(expected.pk)})
+    request.user = AnonymousUser()
 
     got = get_workspace(request)
 
@@ -246,6 +247,26 @@ def test_get_workspace_with_header_non_existing(settings: Settings, rf: RequestF
 
     with pytest.raises(Http404):
         get_workspace(request)
+
+
+def test_get_workspace_with_header_permission_denied(settings: Settings, rf: RequestFactory) -> None:
+    """Test if :func:`get_workspace` checks permissions for the workspace from the header."""
+    del settings.WORKSPACE_MODEL
+    settings.WORKSPACE_ID_HEADER = "x-workspace-id"
+    settings.WORKSPACE_CHECK_OBJECT_PERMISSIONS = True
+
+    user = User.objects.create(username="testuser", email="test@example.com", password="testpw")
+    workspace: Workspace = Workspace.objects.create(name="test workspace")
+    request = rf.get("/", headers={"x-workspace-id": str(workspace.pk)})
+    request.user = user
+
+    with (
+        mock.patch.object(user, "has_perm", return_value=False) as mock_has_perm,
+        pytest.raises(PermissionDenied),
+    ):
+        get_workspace(request)
+
+    mock_has_perm.assert_called_once_with("django_workspaces.view_workspace", workspace)
 
 
 def test_aget_workspace_with_session(
@@ -277,6 +298,7 @@ def test_aget_workspace_with_header(settings: Settings, async_rf: AsyncRequestFa
 
     expected: Workspace = Workspace.objects.create(name="test workspace")
     request = async_rf.get("/", headers={"x-workspace-id": str(expected.pk)})
+    request.auser = mock.AsyncMock(return_value=AnonymousUser())
 
     got = async_to_sync(aget_workspace)(request)
 
@@ -292,6 +314,26 @@ def test_aget_workspace_with_header_non_existing(settings: Settings, async_rf: A
 
     with pytest.raises(Http404):
         async_to_sync(aget_workspace)(request)
+
+
+def test_aget_workspace_with_header_permission_denied(settings: Settings, async_rf: AsyncRequestFactory) -> None:
+    """Test if :func:`aget_workspace` checks permissions for the workspace from the header."""
+    del settings.WORKSPACE_MODEL
+    settings.WORKSPACE_ID_HEADER = "x-workspace-id"
+    settings.WORKSPACE_CHECK_OBJECT_PERMISSIONS = True
+
+    user = User.objects.create(username="testuser", email="test@example.com", password="testpw")
+    workspace: Workspace = Workspace.objects.create(name="test workspace")
+    request = async_rf.get("/", headers={"x-workspace-id": str(workspace.pk)})
+    request.auser = mock.AsyncMock(return_value=user)
+
+    with (
+        mock.patch.object(user, "ahas_perm", new=mock.AsyncMock(return_value=False)) as mock_ahas_perm,
+        pytest.raises(PermissionDenied),
+    ):
+        async_to_sync(aget_workspace)(request)
+
+    mock_ahas_perm.assert_awaited_once_with("django_workspaces.view_workspace", workspace)
 
 
 def test_enter_workspace(settings: Settings, client: Client) -> None:
